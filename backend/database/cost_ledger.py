@@ -249,6 +249,38 @@ class CostLedger:
             unknown_calls=int(unknown_calls or 0),
         )
 
+    async def estimate_reservation_cost(
+        self,
+        *,
+        provider: str,
+        model: str,
+        system: str,
+        user: str,
+        purpose: CallPurpose,
+        max_output_tokens: int,
+    ) -> Decimal:
+        """Estimate the same pre-call reservation used by the daily budget."""
+        if max_output_tokens <= 0:
+            raise ValueError("max_output_tokens must be greater than zero")
+        async with self._sessionmaker() as session:
+            price = await self._effective_price(
+                session, provider, model, datetime.now(timezone.utc).date()
+            )
+        if price is None:
+            raise PricingUnavailableError(
+                f"no effective USD price configured for provider={provider!r}, model={model!r}"
+            )
+        if price.currency != "USD":
+            raise PricingUnavailableError(
+                f"daily USD budget cannot account for price currency {price.currency!r}"
+            )
+        return _call_cost(
+            price,
+            estimate_token_count(system + user),
+            max_output_tokens,
+            cached_input_tokens=0,
+        )
+
     async def _effective_price(
         self, session: AsyncSession, provider: str, model: str, effective_date: date
     ) -> PriceVersion | None:

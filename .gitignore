@@ -14,3 +14,5 @@ node_modules/
 .next/
 *.egg-info/
 .DS_Store
+docs/findings.txt
+docs/STUDY_PLAN_PREP.md

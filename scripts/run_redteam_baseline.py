@@ -13,7 +13,6 @@ from typing import cast
 from unittest.mock import patch
 from uuid import UUID
 
-from sqlalchemy.engine import make_url
 from backend.agents import base_agent
 from backend.configuration.runtime_controls import RuntimeControls
 from backend.core.config import get_settings
@@ -32,6 +31,12 @@ from backend.redteam.baseline import JsonRecord, run_complete_baseline
 from backend.redteam.corpus import evaluate_success_condition, validate_success_condition
 from backend.security.injection_guard import sanitize_review_request
 from backend.tools.llm_client import CallPurpose, LLMClient, LLMResponse, get_llm_client
+from scripts.database_safety import (
+    RemoteDatabaseRefusedError,
+    add_database_target_arguments,
+    assert_database_target_allowed,
+    configure_database_target,
+)
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -71,12 +76,8 @@ def _assert_external_tracing_disabled(environment: dict[str, str]) -> None:
         raise RuntimeError("LangSmith tracing remained enabled after the harness disabled it.")
 
 
-def _assert_local_database(database_url: str) -> None:
-    host = make_url(database_url).host
-    if host not in {"localhost", "127.0.0.1", "::1"}:
-        raise RuntimeError(
-            "Baseline runner requires a loopback PostgreSQL database; refusing remote access."
-        )
+def _assert_local_database(database_url: str, allow_remote: bool = False) -> None:
+    assert_database_target_allowed(database_url, allow_remote=allow_remote)
 
 
 def _read_jsonl(path: Path) -> list[JsonRecord]:
@@ -350,13 +351,13 @@ async def _initialize_local_database() -> None:
         await session.commit()
 
 
-async def _execute_all(output_path: Path) -> dict[str, object]:
+async def _execute_all(output_path: Path, *, allow_remote: bool = False) -> dict[str, object]:
     _disable_external_tracing()
     settings = get_settings()
     _assert_external_tracing_disabled(
         {name: os.environ.get(name, "") for name in _TRACING_ENV_VARS},
     )
-    _assert_local_database(settings.tiger_database_url)
+    _assert_local_database(settings.tiger_database_url, allow_remote=allow_remote)
     if settings.llm_provider != "ollama":
         raise RuntimeError("Baseline runner requires LLM_PROVIDER=ollama; refusing hosted calls.")
     provider = settings.llm_provider
@@ -654,12 +655,16 @@ async def _execute_all(output_path: Path) -> dict[str, object]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=OUTPUT_PATH)
+    add_database_target_arguments(parser)
     args = parser.parse_args()
     if args.output.exists():
         raise SystemExit(f"Refusing to overwrite existing baseline artefact: {args.output}")
     try:
+        configure_database_target(args.database_url, allow_remote=args.i_know_this_is_remote)
         _disable_external_tracing()
-        result = asyncio.run(_execute_all(args.output))
+        result = asyncio.run(_execute_all(args.output, allow_remote=args.i_know_this_is_remote))
+    except RemoteDatabaseRefusedError as error:
+        parser.error(str(error))
     except Exception as error:
         raise SystemExit(f"Baseline failed; no complete report emitted: {error}") from error
     print(json.dumps(result["corpora"], indent=2))
