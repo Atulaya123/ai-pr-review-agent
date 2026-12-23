@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict
 from backend.agents.base_agent import resolve_model_for_provider
 from backend.configuration.versions import build_behavior_manifest
 from backend.core.config import Settings, get_settings
+from backend.core.exceptions import BudgetExceededError, StageExecutionError
 from backend.database.cost_ledger import CallPurpose
 from backend.evaluation.replay import (
     ReplayFinding,
@@ -103,6 +104,150 @@ class ExperimentComparison(BaseModel):
 class _RunUsage:
     known_cost_usd: float = 0.0
     unknown_cost_calls: int = 0
+
+
+class PassKSpendCapError(BudgetExceededError):
+    """A pass^k request would exceed its run-level spend reservation."""
+
+
+class _UsageTrackingClient(LLMClient):
+    def __init__(
+        self,
+        client: LLMClient,
+        usage: _RunUsage,
+        output_hashes: dict[str, list[str]] | None = None,
+    ) -> None:
+        self._client = client
+        self._usage = usage
+        self._output_hashes = output_hashes
+
+    async def complete_json(
+        self,
+        *,
+        system: str,
+        user: str,
+        model: str,
+        max_output_tokens: int = 2048,
+        purpose: CallPurpose = "agent",
+        review_id: UUID | None = None,
+        agent: str | None = None,
+    ) -> LLMResponse:
+        response = await self._client.complete_json(
+            system=system,
+            user=user,
+            model=model,
+            max_output_tokens=max_output_tokens,
+            purpose=purpose,
+            review_id=review_id,
+            agent=agent,
+        )
+        if response.cost_usd is None:
+            self._usage.unknown_cost_calls += 1
+        else:
+            self._usage.known_cost_usd += response.cost_usd
+        if self._output_hashes is not None and agent is not None:
+            digest = hashlib.sha256(response.text.encode("utf-8")).hexdigest()
+            self._output_hashes.setdefault(agent, []).append(digest)
+        return response
+
+
+@dataclass(frozen=True)
+class FixtureReviewResult:
+    findings: list[Finding]
+    outcome: ReviewOutcome
+    overall_confidence: float
+    latency_ms: float
+    retrieved_context: str
+    known_cost_usd: float
+    unknown_cost_calls: int
+    raw_output_hashes: dict[str, list[str]]
+
+
+async def run_fixture_review(
+    fixture: ReviewReplayFixture,
+    *,
+    settings: Settings,
+    model_identifier: str,
+    client_factory: ClientFactory,
+    retrieval_runner: RetrievalRunner | None = None,
+    prompt_overrides: dict[str, str] | None = None,
+    usage: _RunUsage | None = None,
+) -> FixtureReviewResult:
+    """Run one fixture through the real review graph without invoking any eval judges."""
+    if fixture.request.installation_id is not None:
+        raise ValueError("experiments cannot perform GitHub repository lookups")
+
+    tracked_usage = usage or _RunUsage()
+    raw_output_hashes: dict[str, list[str]] = {}
+    client = _UsageTrackingClient(client_factory(settings), tracked_usage, raw_output_hashes)
+    retrieved_context = ""
+
+    async def fixed_retrieval(request: object) -> str:
+        nonlocal retrieved_context
+        retrieved_context = (
+            await retrieval_runner(fixture, settings)
+            if retrieval_runner is not None
+            else fixture.retrieved_context
+        )
+        return retrieved_context
+
+    async def no_event_writes(*args: object, **kwargs: object) -> None:
+        return None
+
+    started_ns = time.monotonic_ns()
+    with (
+        patch.dict(
+            os.environ,
+            {
+                "LANGCHAIN_TRACING": "",
+                "LANGCHAIN_HANDLER": "",
+                "LANGCHAIN_TRACING_V2": "",
+                "LANGSMITH_TRACING": "false",
+            },
+        ),
+        use_prompt_overrides(prompt_overrides or {}),
+        patch("backend.orchestrator.nodes.get_llm_client", return_value=client),
+        patch("backend.orchestrator.nodes.get_retrieved_context", fixed_retrieval),
+        patch("backend.orchestrator.nodes.emit_agent_event", no_event_writes),
+        patch("backend.agents.base_agent.emit_agent_event", no_event_writes),
+        patch("backend.agents.base_agent.get_settings", return_value=settings),
+        patch(
+            "backend.agents.base_agent.resolve_model_for_provider",
+            return_value=model_identifier,
+        ),
+        patch("backend.orchestrator.nodes.GitHubClient"),
+    ):
+        from backend.orchestrator.graph import build_review_graph
+
+        graph = build_review_graph().compile()
+        try:
+            state = await graph.ainvoke(
+                {
+                    "request": fixture.request,
+                    "retrieved_context": "",
+                    "security_findings": [],
+                    "quality_findings": [],
+                    "tests_findings": [],
+                    "docs_findings": [],
+                    "findings": [],
+                    "overall_confidence": 1.0,
+                    "outcome": ReviewOutcome.APPROVED,
+                }
+            )
+        except StageExecutionError as exc:
+            if isinstance(exc.__cause__, PassKSpendCapError):
+                raise exc.__cause__
+            raise
+    return FixtureReviewResult(
+        findings=state["findings"],
+        outcome=state["outcome"],
+        overall_confidence=state["overall_confidence"],
+        latency_ms=(time.monotonic_ns() - started_ns) / 1_000_000,
+        retrieved_context=retrieved_context,
+        known_cost_usd=tracked_usage.known_cost_usd,
+        unknown_cost_calls=tracked_usage.unknown_cost_calls,
+        raw_output_hashes=raw_output_hashes,
+    )
 
 
 async def run_configuration_comparison(
@@ -313,111 +458,31 @@ async def _run_fixture(
     judge_factory: ClientFactory | None,
     evaluation_embed: Embed | None,
 ) -> FixtureExperimentResult:
-    if fixture.request.installation_id is not None:
-        raise ValueError("experiments cannot perform GitHub repository lookups")
-
-    class _UsageTrackingClient(LLMClient):
-        def __init__(self, client: LLMClient, tracked_usage: _RunUsage) -> None:
-            self._client = client
-            self._usage = tracked_usage
-
-        async def complete_json(
-            self,
-            *,
-            system: str,
-            user: str,
-            model: str,
-            max_output_tokens: int = 2048,
-            purpose: CallPurpose = "agent",
-            review_id: UUID | None = None,
-            agent: str | None = None,
-        ) -> LLMResponse:
-            response = await self._client.complete_json(
-                system=system,
-                user=user,
-                model=model,
-                max_output_tokens=max_output_tokens,
-                purpose=purpose,
-                review_id=review_id,
-                agent=agent,
-            )
-            if response.cost_usd is None:
-                self._usage.unknown_cost_calls += 1
-            else:
-                self._usage.known_cost_usd += response.cost_usd
-            return response
-
-    client = _UsageTrackingClient(client_factory(settings), usage)
+    fixture_usage = _RunUsage()
     judge_usage = _RunUsage()
-
-    retrieved_context = ""
-
-    async def fixed_retrieval(request: object) -> str:
-        nonlocal retrieved_context
-        retrieved_context = (
-            await retrieval_runner(fixture, settings)
-            if retrieval_runner is not None
-            else fixture.retrieved_context
-        )
-        return retrieved_context
-
-    async def no_event_writes(*args: object, **kwargs: object) -> None:
-        return None
-
-    known_cost_before = usage.known_cost_usd
-    unknown_calls_before = usage.unknown_cost_calls
-    started_ns = time.monotonic_ns()
-    with (
-        patch.dict(
-            os.environ,
-            {
-                "LANGCHAIN_TRACING": "",
-                "LANGCHAIN_HANDLER": "",
-                "LANGCHAIN_TRACING_V2": "",
-                "LANGSMITH_TRACING": "false",
-            },
-        ),
-        use_prompt_overrides(prompt_overrides),
-        patch("backend.orchestrator.nodes.get_llm_client", return_value=client),
-        patch("backend.orchestrator.nodes.get_retrieved_context", fixed_retrieval),
-        patch("backend.orchestrator.nodes.emit_agent_event", no_event_writes),
-        patch("backend.agents.base_agent.emit_agent_event", no_event_writes),
-        patch("backend.agents.base_agent.get_settings", return_value=settings),
-        patch(
-            "backend.agents.base_agent.resolve_model_for_provider",
-            return_value=model_identifier,
-        ),
-        patch("backend.orchestrator.nodes.GitHubClient"),
-    ):
-        from backend.orchestrator.graph import build_review_graph
-
-        graph = build_review_graph().compile()
-        state = await graph.ainvoke(
-            {
-                "request": fixture.request,
-                "retrieved_context": "",
-                "security_findings": [],
-                "quality_findings": [],
-                "tests_findings": [],
-                "docs_findings": [],
-                "findings": [],
-                "overall_confidence": 1.0,
-                "outcome": ReviewOutcome.APPROVED,
-            }
-        )
-    latency_ms = (time.monotonic_ns() - started_ns) / 1_000_000
-    predicted = [finding_snapshot(finding) for finding in state["findings"]]
-    scorecard = _score_findings(fixture.expected_findings, state["findings"])
+    review = await run_fixture_review(
+        fixture,
+        settings=settings,
+        model_identifier=model_identifier,
+        client_factory=client_factory,
+        retrieval_runner=retrieval_runner,
+        prompt_overrides=prompt_overrides,
+        usage=fixture_usage,
+    )
+    usage.known_cost_usd += fixture_usage.known_cost_usd
+    usage.unknown_cost_calls += fixture_usage.unknown_cost_calls
+    predicted = [finding_snapshot(finding) for finding in review.findings]
+    scorecard = _score_findings(fixture.expected_findings, review.findings)
     evaluation_metrics = await evaluate_sample(
         EvaluationSample(
             name=fixture.name,
             question=fixture.evaluation_question or "Review this pull request for code issues.",
-            response="\n".join(finding.rationale for finding in state["findings"]),
-            contexts=[retrieved_context] if retrieved_context else [],
+            response="\n".join(finding.rationale for finding in review.findings),
+            contexts=[review.retrieved_context] if review.retrieved_context else [],
             reference=fixture.reference_answer,
             retrieved_symbols=fixture.retrieved_symbols,
             relevant_symbols=fixture.relevant_symbols,
-            findings=state["findings"],
+            findings=review.findings,
             diff_text="\n".join(file.patch for file in fixture.request.files),
         ),
         client=(
@@ -432,11 +497,11 @@ async def _run_fixture(
         expected_findings=[
             finding.model_dump(mode="json") for finding in fixture.expected_findings
         ],
-        outcome=state["outcome"],
-        overall_confidence=state["overall_confidence"],
-        latency_ms=latency_ms,
-        known_cost_usd=usage.known_cost_usd - known_cost_before,
-        unknown_cost_calls=usage.unknown_cost_calls - unknown_calls_before,
+        outcome=review.outcome,
+        overall_confidence=review.overall_confidence,
+        latency_ms=review.latency_ms,
+        known_cost_usd=fixture_usage.known_cost_usd,
+        unknown_cost_calls=fixture_usage.unknown_cost_calls,
         judge_known_cost_usd=judge_usage.known_cost_usd,
         judge_unknown_cost_calls=judge_usage.unknown_cost_calls,
         scorecard=scorecard,

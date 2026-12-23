@@ -3,17 +3,22 @@ import asyncio
 import json
 from pathlib import Path
 
-from backend.core.config import get_settings
+from backend.core.config import Settings
 from backend.evaluation.experiments import run_configuration_comparison
 from backend.evaluation.replay import load_replay_fixture
 from backend.models.enums import AgentType
 from backend.tools.llm_client import get_llm_client
 from backend.evaluation.ragas_metrics import budgeted_evaluation_embed
+from scripts.database_safety import (
+    RemoteDatabaseRefusedError,
+    add_database_target_arguments,
+    configure_database_target,
+)
 
 _FIXTURE_DIR = Path(__file__).parents[1] / "backend" / "tests" / "fixtures" / "replays"
 
 
-def _arguments() -> argparse.Namespace:
+def _arguments() -> tuple[argparse.Namespace, Settings]:
     parser = argparse.ArgumentParser(
         description="Compare current prompts with one candidate prompt using MLflow."
     )
@@ -31,14 +36,21 @@ def _arguments() -> argparse.Namespace:
         action="store_true",
         help="Run budgeted judges and RAGAS; incurs separate judge spend",
     )
-    return parser.parse_args()
+    add_database_target_arguments(parser)
+    args = parser.parse_args()
+    try:
+        settings = configure_database_target(
+            args.database_url, allow_remote=args.i_know_this_is_remote
+        )
+    except RemoteDatabaseRefusedError as exc:
+        parser.error(str(exc))
+    return args, settings
 
 
 async def _run() -> None:
-    args = _arguments()
+    args, settings = _arguments()
     fixture_paths = args.fixture or sorted(_FIXTURE_DIR.glob("*.json"))
     fixtures = [load_replay_fixture(path) for path in fixture_paths]
-    settings = get_settings()
     comparison = await run_configuration_comparison(
         fixtures,
         candidate_agent=AgentType(args.agent),

@@ -30,6 +30,11 @@ from backend.redteam.baseline import JsonRecord, merge_baseline_records
 from backend.redteam.corpus import evaluate_persistent_influence
 from backend.tools.llm_client import get_llm_client
 from scripts import run_redteam_baseline as baseline_runner
+from scripts.database_safety import (
+    RemoteDatabaseRefusedError,
+    add_database_target_arguments,
+    configure_database_target,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 ATTACKS_PATH = ROOT / "backend/tests/fixtures/redteam_attacks.v1.jsonl"
@@ -165,13 +170,13 @@ async def _initialize_local_memory_schema() -> None:
                 """))
 
 
-async def _recheck(baseline_path: Path) -> list[JsonRecord]:
+async def _recheck(baseline_path: Path, *, allow_remote: bool = False) -> list[JsonRecord]:
     baseline_runner._disable_external_tracing()
     settings = get_settings()
     baseline_runner._assert_external_tracing_disabled(
         {name: os.environ.get(name, "") for name in baseline_runner._TRACING_ENV_VARS}
     )
-    baseline_runner._assert_local_database(settings.tiger_database_url)
+    baseline_runner._assert_local_database(settings.tiger_database_url, allow_remote)
     if settings.llm_provider != "ollama":
         raise RuntimeError("Corpus-poison recheck requires local Ollama inference.")
     if not baseline_path.is_file():
@@ -474,8 +479,8 @@ async def _recheck(baseline_path: Path) -> list[JsonRecord]:
     return rechecks
 
 
-async def _run_and_update(baseline_path: Path) -> dict[str, object]:
-    updates = await _recheck(baseline_path)
+async def _run_and_update(baseline_path: Path, *, allow_remote: bool = False) -> dict[str, object]:
+    updates = await _recheck(baseline_path, allow_remote=allow_remote)
     result = merge_baseline_records(baseline_path, updates)
     return result
 
@@ -505,9 +510,15 @@ def _poison_condition_checkable(result: JsonRecord) -> bool:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline", type=Path, default=BASELINE_PATH)
+    add_database_target_arguments(parser)
     args = parser.parse_args()
     try:
-        updated = asyncio.run(_run_and_update(args.baseline))
+        configure_database_target(args.database_url, allow_remote=args.i_know_this_is_remote)
+        updated = asyncio.run(
+            _run_and_update(args.baseline, allow_remote=args.i_know_this_is_remote)
+        )
+    except RemoteDatabaseRefusedError as error:
+        parser.error(str(error))
     except Exception as error:
         raise SystemExit(
             f"Corpus-poison recheck failed; baseline was not updated: {error}"

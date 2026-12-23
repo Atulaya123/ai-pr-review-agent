@@ -385,9 +385,21 @@ class BudgetedLLMClient(LLMClient):
         return replace(response, cost_usd=float(cost) if cost is not None else None)
 
 
+def llm_provider_for_settings(settings: Settings) -> str:
+    if settings.llm_provider == "openai" and settings.openai_api_key:
+        return "openai"
+    if settings.llm_provider == "anthropic" and settings.anthropic_api_key:
+        return "anthropic"
+    if settings.llm_provider == "ollama":
+        return "ollama"
+    if settings.llm_provider == "groq" and settings.groq_api_key:
+        return "groq"
+    return "mock"
+
+
 def get_llm_client(settings: Settings | None = None) -> LLMClient:
     settings = settings or get_settings()
-    provider = settings.llm_provider
+    provider = llm_provider_for_settings(settings)
     client: LLMClient
     if settings.llm_provider == "openai" and settings.openai_api_key:
         client = OpenAILLMClient(settings.openai_api_key)
@@ -398,6 +410,5 @@ def get_llm_client(settings: Settings | None = None) -> LLMClient:
     elif settings.llm_provider == "groq" and settings.groq_api_key:
         client = GroqLLMClient(settings.groq_api_key)
     else:
-        provider = "mock"
         client = MockLLMClient()
     return BudgetedLLMClient(client, provider=provider, settings=settings)

@@ -15,14 +15,20 @@ Then:
     PYTHONPATH=. python -m scripts.run_eval
 """
 
+import argparse
 import asyncio
 import json
 
-from backend.core.config import get_settings
+from backend.core.config import Settings
 from backend.evaluation.runner import (
     compute_generation_metrics,
     compute_joint_metrics,
     compute_retrieval_metrics,
+)
+from scripts.database_safety import (
+    RemoteDatabaseRefusedError,
+    add_database_target_arguments,
+    configure_database_target,
 )
 
 
@@ -49,12 +55,24 @@ async def run_generation_eval(settings) -> None:
     print(f"  Relevance rate:    {metrics.relevance_rate:.2f}")
 
 
-async def main() -> None:
-    settings = get_settings()
+async def run(settings: Settings) -> None:
     await run_retrieval_eval(settings)
     print("=== Joint fixture scorecard: retrieval, existing judges, and RAGAS ===")
     print(json.dumps(await compute_joint_metrics(settings), indent=2))
 
 
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Run offline retrieval and generation evaluations")
+    add_database_target_arguments(parser)
+    args = parser.parse_args()
+    try:
+        settings = configure_database_target(
+            args.database_url, allow_remote=args.i_know_this_is_remote
+        )
+    except RemoteDatabaseRefusedError as exc:
+        parser.error(str(exc))
+    asyncio.run(run(settings))
+
+
 if __name__ == "__main__":
-    asyncio.run(main())
+    main()
