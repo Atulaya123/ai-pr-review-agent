@@ -263,6 +263,10 @@ PYTHONPATH=. mypy backend --ignore-missing-imports                      # clean
 Tests run against a separate `aipr_review_test` database (auto-created), never the dev
 database used for manual demos — the test fixtures drop all tables on teardown.
 
+Evaluation write-ups: [citation verifier eval](docs/citation-verifier-eval.md),
+[cross-model pass^k and red-team matrix](docs/cross-model-eval.md), and
+[how to debug a failing eval](docs/debugging-evals.md).
+
 ## Runtime review controls
 
 Controls are a validated JSON document at `aipr:runtime_controls` in the existing Redis.

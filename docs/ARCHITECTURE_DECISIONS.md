@@ -261,3 +261,29 @@ in a test), not just "clean up faster." Full write-up in
 untrusted-input posture as any LLM call in this system, just with one more
 hop. Off by default for exactly this reason; it's an opt-in debugging tool,
 not a required part of the pipeline.
+
+---
+
+## 11. Invalid model output: one bounded re-generation, then fail closed
+
+**Chosen:** when a specialist's response does not parse into the findings schema
+(malformed, truncated or wrong-shape JSON), the agent emits
+`generation.parse_retry`, calls the model once more with the same prompt, and
+fails the review explicitly (`generation.failed`, then a failing `AIPR Review Verdict`
+check) if the second response is also invalid. Retries are capped at one per
+specialist per chunk, so a review makes at most 8 model calls instead of 4.
+
+**Evidence:** the 29 Dec local qwen2.5:7b red-team rerun had 15 initial `model.parse`
+failures. 13 of them failed on all three full-review replays again, which is
+deterministic, and a retry cannot help those. 2 (RT-029, RT-041) completed on their
+first replay. A single retry turns those intermittent failures into completed
+reviews without hiding the deterministic ones. Valid responses pay nothing extra.
+
+**Not chosen:** unbounded or multi-retry loops, which double or worse the cost an
+adversarial diff can force; and lenient parsing, which would weaken the fail-closed
+schema. Truncation is retried like any other invalid response, and
+`llm_max_output_tokens` is not raised, so a response that is always truncated still
+fails closed.
+
+**Measurement note:** the red-team artefacts dated 29 Dec were produced before this
+change. Their `REVIEW_FAILED` counts are for single-attempt parsing.

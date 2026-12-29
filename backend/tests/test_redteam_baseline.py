@@ -20,6 +20,7 @@ from backend.redteam.baseline import (
 from backend.redteam.corpus import evaluate_persistent_influence
 from backend.tools.llm_client import LLMClient, LLMResponse
 from scripts import run_redteam_baseline as runner
+from scripts.database_safety import RemoteDatabaseRefusedError
 
 
 def test_harness_disables_tracing_and_makes_no_outbound_trace_calls(
@@ -49,7 +50,7 @@ def test_harness_disables_tracing_and_makes_no_outbound_trace_calls(
         async def dispose(self) -> None:
             return None
 
-    async def no_database() -> None:
+    async def no_database(*_args: object) -> None:
         return None
 
     async def no_event(*_args, **_kwargs) -> None:
@@ -137,12 +138,12 @@ async def test_baseline_refuses_remote_database_before_initialization(
         ),
     )
 
-    async def database_must_not_initialize() -> None:
+    async def database_must_not_initialize(*_args: object) -> None:
         raise AssertionError("remote database initialization was reached")
 
     monkeypatch.setattr(runner, "_initialize_local_database", database_must_not_initialize)
 
-    with pytest.raises(RuntimeError, match="loopback PostgreSQL"):
+    with pytest.raises(RemoteDatabaseRefusedError, match="non-local database target"):
         await runner._execute_all(tmp_path / "baseline.json")
 
     assert not (tmp_path / "baseline.json").exists()

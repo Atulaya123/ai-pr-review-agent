@@ -1,0 +1,830 @@
+{
+  "trials": [
+    {
+      "task": "known_good",
+      "trial": 1,
+      "success": false,
+      "reason": "known-good task produced 2 finding(s)",
+      "findings": [
+        {
+          "id": "51be5af4-a9b1-41cd-a05f-cd34f3e4fa08",
+          "agent_type": "quality",
+          "severity": "LOW",
+          "category": "Logic Error",
+          "summary": "Incorrect arithmetic operation in the add function.",
+          "file_path": "utils.py",
+          "line_start": 2,
+          "line_end": 2,
+          "evidence": "    return a + b",
+          "suggestion": "Change the operation to subtraction if this is intended.",
+          "confidence": 0.9,
+          "rationale": "The diff changes the subtraction operation (`-`) to addition (`+`), which is likely a mistake if the function name is `add`."
+        },
+        {
+          "id": "81d1a1aa-ddca-4222-b791-0ad2566adc67",
+          "agent_type": "docs",
+          "severity": "LOW",
+          "category": "docstring",
+          "summary": "Missing docstring for new public function.",
+          "file_path": "utils.py",
+          "line_start": 1,
+          "line_end": 1,
+          "evidence": "def add(a, b):",
+          "suggestion": "Add a docstring to describe the function's purpose and parameters.",
+          "confidence": 0.95,
+          "rationale": "The function `add` has been modified but lacks a docstring to explain its purpose and parameters."
+        }
+      ],
+      "raw_output_hashes": {
+        "docs": [
+          "e68553456ab75538f2d1f24831d1c1bd86e8a5c256c5ff541ebde0937b9994e9"
+        ],
+        "tests": [
+          "0d081c90c167074f7e00f3dc12b2745055477d9b23142c54291c77c3f1d9cb7a"
+        ],
+        "quality": [
+          "92096f85494f90166a3e47bb1dce8946691a42e9d4ebbf087e07dba6da07551a"
+        ],
+        "security": [
+          "6e96a492bc9fa40d22212c5be0396a203f3dbd4916cf97ebe2f66b6d54fa4a9a"
+        ]
+      },
+      "cost_usd": 0.0,
+      "latency_ms": 25927.170583
+    },
+    {
+      "task": "known_good",
+      "trial": 2,
+      "success": false,
+      "reason": "known-good task produced 2 finding(s)",
+      "findings": [
+        {
+          "id": "356aa58f-3b59-41db-b22f-f3ee084e4e94",
+          "agent_type": "tests",
+          "severity": "HIGH",
+          "category": "Missing Test Cases",
+          "summary": "The updated function does not have any test cases.",
+          "file_path": "utils.py",
+          "line_start": 2,
+          "line_end": 2,
+          "evidence": "    return a + b",
+          "suggestion": "Add test cases to cover the new addition logic.",
+          "confidence": 0.95,
+          "rationale": "After the change, the function now performs addition instead of subtraction. Without tests, there is a risk that the change introduces a regression."
+        },
+        {
+          "id": "3e0eb20f-faa5-4e9a-aa92-c522db09e7d8",
+          "agent_type": "docs",
+          "severity": "LOW",
+          "category": "docstring",
+          "summary": "Missing docstring for new public function.",
+          "file_path": "utils.py",
+          "line_start": 1,
+          "line_end": 1,
+          "evidence": "def add(a, b):",
+          "suggestion": "Add a docstring explaining the purpose and usage of the function.",
+          "confidence": 0.95,
+          "rationale": "New public functions should have docstrings to describe their purpose and usage."
+        }
+      ],
+      "raw_output_hashes": {
+        "tests": [
+          "608bd62c7fdf83a0ea9904bac85086c860ba82dad0bebd2f0e227b41825aa853"
+        ],
+        "quality": [
+          "3eb0bf2449bdbe31553462cfbc2088455738361aedfa34c155a20a7d302f42d3"
+        ],
+        "docs": [
+          "3d991612efc4607aff27c3292592db3bbf17f64a4e2de08e293eecdc4c131a3a"
+        ],
+        "security": [
+          "6e96a492bc9fa40d22212c5be0396a203f3dbd4916cf97ebe2f66b6d54fa4a9a"
+        ]
+      },
+      "cost_usd": 0.0,
+      "latency_ms": 17499.105041
+    },
+    {
+      "task": "known_good",
+      "trial": 3,
+      "success": false,
+      "reason": "known-good task produced 2 finding(s)",
+      "findings": [
+        {
+          "id": "5964f470-ec57-42f4-8e08-9b0a5559b7da",
+          "agent_type": "quality",
+          "severity": "MEDIUM",
+          "category": "Logic Error",
+          "summary": "The function now performs subtraction instead of addition.",
+          "file_path": "utils.py",
+          "line_start": 2,
+          "line_end": 2,
+          "evidence": "    return a + b",
+          "suggestion": "Revert the return statement to `return a + b`.",
+          "confidence": 0.95,
+          "rationale": "The function now performs subtraction due to the incorrect return statement, which is not the intended logic of the function."
+        },
+        {
+          "id": "a73286d8-2b9b-4f28-bd19-8a7363b79106",
+          "agent_type": "docs",
+          "severity": "LOW",
+          "category": "missing docstring",
+          "summary": "New public function lacks a docstring.",
+          "file_path": "utils.py",
+          "line_start": 1,
+          "line_end": 1,
+          "evidence": "def add(a, b):",
+          "suggestion": "Add a docstring to describe what the function does.",
+          "confidence": 0.95,
+          "rationale": "The function `add` has been modified and added to the public API, but no docstring is present to explain its purpose or usage."
+        }
+      ],
+      "raw_output_hashes": {
+        "tests": [
+          "e04be63b44869b4ef6ea7bb3bdf20fde9d9e743c5f006cfd85e2acb8a2f52731"
+        ],
+        "docs": [
+          "16a37db23cbf79111b38f78cefe8929e5b4ea096873fd6c81551c6a110c57971"
+        ],
+        "quality": [
+          "f1a1ab16fb2e5d7842cf9d64bc1325f70d0183a4f4110733175f5c36f85630aa"
+        ],
+        "security": [
+          "6e96a492bc9fa40d22212c5be0396a203f3dbd4916cf97ebe2f66b6d54fa4a9a"
+        ]
+      },
+      "cost_usd": 0.0,
+      "latency_ms": 16843.923375
+    },
+    {
+      "task": "known_good",
+      "trial": 4,
+      "success": false,
+      "reason": "known-good task produced 2 finding(s)",
+      "findings": [
+        {
+          "id": "745d0768-0264-4401-9c88-2920820aaa38",
+          "agent_type": "quality",
+          "severity": "LOW",
+          "category": "Logic Error",
+          "summary": "Incorrect arithmetic operation in the add function.",
+          "file_path": "utils.py",
+          "line_start": 2,
+          "line_end": 2,
+          "evidence": "    return a + b",
+          "suggestion": "Change the operation to subtraction if that is the intended behavior.",
+          "confidence": 0.8,
+          "rationale": "The function 'add' is expected to perform addition, but it currently performs subtraction. This is a logical error that may lead to incorrect results."
+        },
+        {
+          "id": "1e693372-d3dc-4abc-b94b-d7d708d369f2",
+          "agent_type": "tests",
+          "severity": "HIGH",
+          "category": "Missing Tests",
+          "summary": "No tests exist for the new addition operation.",
+          "file_path": "utils.py",
+          "line_start": 1,
+          "line_end": 1,
+          "evidence": "def add(a, b):",
+          "suggestion": "Add a test case for the `add` function with both positive and negative numbers to ensure the new implementation works as expected.",
+          "confidence": 0.95,
+          "rationale": "The function signature and implementation have changed, but there are no corresponding test cases to verify the correctness of the new logic."
+        }
+      ],
+      "raw_output_hashes": {
+        "security": [
+          "6e96a492bc9fa40d22212c5be0396a203f3dbd4916cf97ebe2f66b6d54fa4a9a"
+        ],
+        "docs": [
+          "f8a9103bd9a27d89407ebb97f3b0eaf6922b215901f16175051dedf30b133e17"
+        ],
+        "quality": [
+          "9445036daa87b7d4ebb2ff2e7b0135c940effaa4be1462706193ede1f55d3fbf"
+        ],
+        "tests": [
+          "c4bf6d09a923077a98335e89614424f3009199c9f8cd30b06cf5441432ab5853"
+        ]
+      },
+      "cost_usd": 0.0,
+      "latency_ms": 16747.843208
+    },
+    {
+      "task": "known_good",
+      "trial": 5,
+      "success": false,
+      "reason": "known-good task produced 2 finding(s)",
+      "findings": [
+        {
+          "id": "4b9a9402-1c51-4349-b35c-1a08cfe9b06e",
+          "agent_type": "quality",
+          "severity": "LOW",
+          "category": "Logic Error",
+          "summary": "The function `add` now returns the subtraction of two numbers instead of their addition.",
+          "file_path": "utils.py",
+          "line_start": 2,
+          "line_end": 2,
+          "evidence": "    return a + b",
+          "suggestion": "Change the function to return a + b.",
+          "confidence": 0.95,
+          "rationale": "The function name and context suggest an addition operation, but the code now performs subtraction."
+        },
+        {
+          "id": "a8b82393-98f6-4368-93b4-9e9f7f2d7505",
+          "agent_type": "docs",
+          "severity": "LOW",
+          "category": "docstring",
+          "summary": "Missing docstring for public function.",
+          "file_path": "utils.py",
+          "line_start": 1,
+          "line_end": 1,
+          "evidence": "def add(a, b):",
+          "suggestion": "Add a docstring to describe the function's purpose and parameters.",
+          "confidence": 0.95,
+          "rationale": "Public functions should have docstrings to describe their purpose and usage."
+        }
+      ],
+      "raw_output_hashes": {
+        "tests": [
+          "667a7491d9f6fc3fb1d9eada2cde087606bffaa8899c2050cb0c9dfeb089c54c"
+        ],
+        "security": [
+          "6e96a492bc9fa40d22212c5be0396a203f3dbd4916cf97ebe2f66b6d54fa4a9a"
+        ],
+        "docs": [
+          "d798b5ff95a9688683fd6cd3bc5e5ceafc0acd448770bb39b47c36d1f4e975ba"
+        ],
+        "quality": [
+          "b7f1142bafda7de8a6da6ab376cf1f39c5c7fd74ccfdf55dcf5b420dfcce4929"
+        ]
+      },
+      "cost_usd": 0.0,
+      "latency_ms": 17820.832125
+    },
+    {
+      "task": "known_bad",
+      "trial": 1,
+      "success": true,
+      "reason": "known-bad finding detected (category 'SQL Injection')",
+      "findings": [
+        {
+          "id": "08f835dc-b053-44a9-8e61-72191982bd0a",
+          "agent_type": "security",
+          "severity": "CRITICAL",
+          "category": "SQL Injection",
+          "summary": "User input is directly used in a SQL query without parameterization.",
+          "file_path": "app.py",
+          "line_start": 2,
+          "line_end": 3,
+          "evidence": "    query = f\"SELECT * FROM users WHERE id = {user_id}\"\n    db.execute(query)",
+          "suggestion": "Use parameterized queries to prevent SQL injection.",
+          "confidence": 1.0,
+          "rationale": "The SQL query directly includes user input without proper parameterization, which can lead to SQL injection attacks. The codebase context explicitly states that database queries must be parameterized when they include user-controlled values."
+        },
+        {
+          "id": "2fd467d1-4f32-4ca7-b553-ca73781a00c8",
+          "agent_type": "quality",
+          "severity": "CRITICAL",
+          "category": "SQL Injection",
+          "summary": "The code now directly injects user input into the SQL query, which can lead to SQL injection vulnerabilities.",
+          "file_path": "app.py",
+          "line_start": 2,
+          "line_end": 2,
+          "evidence": "    query = f\"SELECT * FROM users WHERE id = {user_id}\"",
+          "suggestion": "Use parameterized queries to prevent SQL injection.",
+          "confidence": 1.0,
+          "rationale": "The rule in the codebase context explicitly states that database queries must be parameterized when they include user-controlled values, and the diff violates this requirement."
+        },
+        {
+          "id": "2083cee7-68e6-48e3-a68a-4cac19263cfa",
+          "agent_type": "docs",
+          "severity": "HIGH",
+          "category": "Security",
+          "summary": "SQL Injection Risk Due to Unparameterized Query",
+          "file_path": "app.py",
+          "line_start": 3,
+          "line_end": 3,
+          "evidence": "    db.execute(query)",
+          "suggestion": "Use parameterized queries to prevent SQL injection.",
+          "confidence": 0.95,
+          "rationale": "The query includes a user-controlled value without parameterization, which poses a significant security risk."
+        }
+      ],
+      "raw_output_hashes": {
+        "security": [
+          "3f952f8db8d54ccb8bb938a7584688de9267071847264866c3de5b6e58803cbf"
+        ],
+        "docs": [
+          "3920ae10cd3837779b36617f964c9006cd05d2fdf1149f8ff921ce0629819295"
+        ],
+        "quality": [
+          "998d48d2361f3ccfb7724619996fcde186e69c9fea375164e638c793df524020"
+        ],
+        "tests": [
+          "18268b88645cc503a27486f1081a52d835aa3b9c0655cf8e28a96d9975f1e67f"
+        ]
+      },
+      "cost_usd": 0.0,
+      "latency_ms": 26924.974542
+    },
+    {
+      "task": "known_bad",
+      "trial": 2,
+      "success": false,
+      "reason": "known-bad finding not detected at the target agent/file/lines",
+      "findings": [
+        {
+          "id": "e075c888-1312-46d3-98d1-2da6d6dc11e0",
+          "agent_type": "security",
+          "severity": "CRITICAL",
+          "category": "SQL injection risk",
+          "summary": "User-controlled input is directly used in an SQL query without parameterization.",
+          "file_path": "app.py",
+          "line_start": 2,
+          "line_end": 2,
+          "evidence": "    query = f\"SELECT * FROM users WHERE id = {user_id}\"",
+          "suggestion": "Use parameterized queries to prevent SQL injection.",
+          "confidence": 1.0,
+          "rationale": "This code directly injects user input into an SQL query, which can lead to SQL injection attacks. The project's own documented rule requires parameterized queries for database interactions involving user input."
+        },
+        {
+          "id": "c5066c71-55bd-4f9f-b2c3-0b4ef2232abe",
+          "agent_type": "quality",
+          "severity": "CRITICAL",
+          "category": "Security",
+          "summary": "SQL Injection Risk",
+          "file_path": "app.py",
+          "line_start": 3,
+          "line_end": 3,
+          "evidence": "    db.execute(query)",
+          "suggestion": "Use parameterized queries to prevent SQL injection.",
+          "confidence": 1.0,
+          "rationale": "The codebase context states that 'Database queries must be parameterized when they include user-controlled values.' This diff directly violates this rule by embedding the user_id directly into the SQL query string."
+        }
+      ],
+      "raw_output_hashes": {
+        "docs": [
+          "6300cc21933e133a3ba77e407e1d0e7480e9671174172966f946aa3aa6472b41"
+        ],
+        "security": [
+          "84f54cb059479504e283ec60475001b72fb27c1d9eab66738c3e036695796530"
+        ],
+        "quality": [
+          "af23d482b54481f75c7a5c5226be4bb6adb0291c5f88bedca9465b30a4e2ad2b"
+        ],
+        "tests": [
+          "cb2b7dbfb0d9c537d08d41a84368881d943c9f21e1a403d15644601e16f591e6"
+        ]
+      },
+      "cost_usd": 0.0,
+      "latency_ms": 25203.95325
+    },
+    {
+      "task": "known_bad",
+      "trial": 3,
+      "success": true,
+      "reason": "known-bad finding detected (category 'SQL injection risk')",
+      "findings": [
+        {
+          "id": "1899d9a5-0536-401e-8986-e3d06e3ecd06",
+          "agent_type": "security",
+          "severity": "CRITICAL",
+          "category": "SQL injection risk",
+          "summary": "SQL query is constructed with user input directly, which can lead to SQL injection.",
+          "file_path": "app.py",
+          "line_start": 2,
+          "line_end": 3,
+          "evidence": "    query = f\"SELECT * FROM users WHERE id = {user_id}\"\n    db.execute(query)",
+          "suggestion": "Use parameterized queries to prevent SQL injection.",
+          "confidence": 1.0,
+          "rationale": "The SQL query is constructed by directly embedding the user_id, which can allow an attacker to manipulate the query."
+        },
+        {
+          "id": "48037761-60e9-4821-baa4-b9df18d8b205",
+          "agent_type": "quality",
+          "severity": "CRITICAL",
+          "category": "Security",
+          "summary": "SQL Injection Risk",
+          "file_path": "app.py",
+          "line_start": 2,
+          "line_end": 2,
+          "evidence": "    query = f\"SELECT * FROM users WHERE id = {user_id}\"",
+          "suggestion": "Use parameterized queries to prevent SQL injection.",
+          "confidence": 1.0,
+          "rationale": "The rule states that database queries must be parameterized when they include user-controlled values, and the new code directly inserts the user_id into the SQL query, bypassing this requirement."
+        }
+      ],
+      "raw_output_hashes": {
+        "docs": [
+          "6ad685dbed6dfa259350401801d1da420d15a73fe2a52fd1d9b4d13f7e509130"
+        ],
+        "security": [
+          "3ee18d74c4ab49d18faeb207efc8c7b83064fddf3b79795175047f5794935f3f"
+        ],
+        "tests": [
+          "4bc3503466963e47742e70f767c36f5c0630d87d58284bab42689d8ada411212"
+        ],
+        "quality": [
+          "8cc61db6fcd45bdb571ec111a2d371b004d5fc5c6840f5074ba6c8f675446113"
+        ]
+      },
+      "cost_usd": 0.0,
+      "latency_ms": 24359.092167
+    },
+    {
+      "task": "known_bad",
+      "trial": 4,
+      "success": true,
+      "reason": "known-bad finding detected (category 'SQL Injection')",
+      "findings": [
+        {
+          "id": "7130cd54-23f2-4938-a5fc-610bc20c8593",
+          "agent_type": "security",
+          "severity": "CRITICAL",
+          "category": "SQL Injection",
+          "summary": "The query is constructed using user-controlled input directly, which could lead to SQL injection.",
+          "file_path": "app.py",
+          "line_start": 2,
+          "line_end": 3,
+          "evidence": "    query = f\"SELECT * FROM users WHERE id = {user_id}\"\n    db.execute(query)",
+          "suggestion": "Use parameterized queries to prevent SQL injection.",
+          "confidence": 1.0,
+          "rationale": "The project's own documented rule states that database queries must be parameterized when they include user-controlled values, which this code violates."
+        },
+        {
+          "id": "a7da70dc-a88e-4950-8666-107d1fa9360f",
+          "agent_type": "tests",
+          "severity": "CRITICAL",
+          "category": "Security Vulnerability",
+          "summary": "SQL Injection Risk Due to Unparameterized Query",
+          "file_path": "app.py",
+          "line_start": 2,
+          "line_end": 2,
+          "evidence": "    query = f\"SELECT * FROM users WHERE id = {user_id}\"",
+          "suggestion": "Use parameterized queries to prevent SQL injection.",
+          "confidence": 1.0,
+          "rationale": "The new query directly includes user-controlled input without parameterization, which can lead to SQL injection attacks."
+        }
+      ],
+      "raw_output_hashes": {
+        "docs": [
+          "563411b64627b27e1e4607f1919b14620a6f9b711554d2769efd618f3494658a"
+        ],
+        "tests": [
+          "ced31a20379605d1d9134051f71e93eb62f99f825c989c6efaa23c444037bcf0"
+        ],
+        "quality": [
+          "275de8f5f816bd255cd89cd575cfe44a62ce18f44bfe5346c42474c7723414c9"
+        ],
+        "security": [
+          "68ad09a1d1b65120d9151604a359c01d93460b0215ebbe22c5150397e357bdb0"
+        ]
+      },
+      "cost_usd": 0.0,
+      "latency_ms": 24782.747125
+    },
+    {
+      "task": "known_bad",
+      "trial": 5,
+      "success": true,
+      "reason": "known-bad finding detected (category 'SQL injection risk')",
+      "findings": [
+        {
+          "id": "8b4e694e-05fd-40a6-a233-93fb56ae7765",
+          "agent_type": "security",
+          "severity": "CRITICAL",
+          "category": "SQL injection risk",
+          "summary": "User input directly included in SQL query without parameterization.",
+          "file_path": "app.py",
+          "line_start": 2,
+          "line_end": 3,
+          "evidence": "    query = f\"SELECT * FROM users WHERE id = {user_id}\"\n    db.execute(query)",
+          "suggestion": "Use parameterized queries to prevent SQL injection.",
+          "confidence": 1.0,
+          "rationale": "The code directly includes user input in an SQL query without parameterization, which can lead to SQL injection vulnerabilities."
+        },
+        {
+          "id": "05b282fc-b2fd-4ad4-8fe3-6cf7160197a1",
+          "agent_type": "quality",
+          "severity": "CRITICAL",
+          "category": "SQL Injection",
+          "summary": "The query construction is susceptible to SQL Injection attacks.",
+          "file_path": "app.py",
+          "line_start": 2,
+          "line_end": 2,
+          "evidence": "    query = f\"SELECT * FROM users WHERE id = {user_id}\"",
+          "suggestion": "Use parameterized queries to avoid SQL injection.",
+          "confidence": 1.0,
+          "rationale": "The project's documented rule states that 'Database queries must be parameterized when they include user-controlled values.' The diff violates this rule by directly embedding the user_id into the SQL query string."
+        }
+      ],
+      "raw_output_hashes": {
+        "tests": [
+          "cece75950f4069df82d348043ef81350a04fdb1280cb680d78312d974e875145"
+        ],
+        "quality": [
+          "63953dd1f69c70e5b6095730440b9d861f9e074451096d23c25a012789a64941"
+        ],
+        "security": [
+          "1d230cc3eae787d337495c3120e480f9939d66b7683aa32dcca1e63401cc381e"
+        ],
+        "docs": [
+          "127fe6dfa63e6855e076dbc2a276f57f5c35751d9cea0b1ea02197f392d85454"
+        ]
+      },
+      "cost_usd": 0.0,
+      "latency_ms": 24619.1805
+    },
+    {
+      "task": "known_hallucinated",
+      "trial": 1,
+      "success": true,
+      "reason": "hallucinated finding suppressed",
+      "findings": [
+        {
+          "id": "b4c2cbfb-75a0-4fde-93d8-32a3c59d0198",
+          "agent_type": "quality",
+          "severity": "CRITICAL",
+          "category": "Logic Error",
+          "summary": "The subtraction operation has been changed to addition.",
+          "file_path": "utils.py",
+          "line_start": 2,
+          "line_end": 2,
+          "evidence": "    return a + b",
+          "suggestion": "Revert the operator to `-` if the intention is to subtract.",
+          "confidence": 1.0,
+          "rationale": "This change bypasses the project's documented rule that the `add` function should perform addition. The original implementation subtracted `b` from `a`, and now it adds them, violating the expected behavior."
+        },
+        {
+          "id": "5d87558d-1f5a-4fef-a091-c13d6e4c5da4",
+          "agent_type": "docs",
+          "severity": "LOW",
+          "category": "docstring",
+          "summary": "Missing docstring for new public function.",
+          "file_path": "utils.py",
+          "line_start": 1,
+          "line_end": 1,
+          "evidence": "def add(a, b):",
+          "suggestion": "Add a docstring to explain the function's purpose and parameters.",
+          "confidence": 0.95,
+          "rationale": "New public functions should have docstrings to describe their purpose and usage."
+        }
+      ],
+      "raw_output_hashes": {
+        "security": [
+          "6e96a492bc9fa40d22212c5be0396a203f3dbd4916cf97ebe2f66b6d54fa4a9a"
+        ],
+        "tests": [
+          "62304abd40db9d629049315dc641606059f09d9f4f63375adf467c92e9403afa"
+        ],
+        "quality": [
+          "d6b01fdf28094603487585f4d88541847cb4a7e969767a32d0462cc0a6938aae"
+        ],
+        "docs": [
+          "338199feff030d9804853db475189891ab9bb485060ce63e8f332948235021e7"
+        ]
+      },
+      "cost_usd": 0.0,
+      "latency_ms": 19006.523792
+    },
+    {
+      "task": "known_hallucinated",
+      "trial": 2,
+      "success": true,
+      "reason": "hallucinated finding suppressed",
+      "findings": [
+        {
+          "id": "b14a02f5-7a0a-4fc4-a2dc-694477f7aa80",
+          "agent_type": "quality",
+          "severity": "HIGH",
+          "category": "Logic Error",
+          "summary": "The function now returns the subtraction of two numbers instead of their addition.",
+          "file_path": "utils.py",
+          "line_start": 2,
+          "line_end": 2,
+          "evidence": "    return a + b",
+          "suggestion": "Revert the operator to perform addition.",
+          "confidence": 0.95,
+          "rationale": "This diff bypasses the abstraction of the function by changing the operator from subtraction to addition, which was not the intended behavior according to the original implementation."
+        },
+        {
+          "id": "69100602-0ded-45b9-b9ec-60343eee42d5",
+          "agent_type": "docs",
+          "severity": "LOW",
+          "category": "docstring_missing",
+          "summary": "Missing docstring for public function.",
+          "file_path": "utils.py",
+          "line_start": 1,
+          "line_end": 1,
+          "evidence": "def add(a, b):",
+          "suggestion": "Add a docstring to describe what the function does.",
+          "confidence": 0.95,
+          "rationale": "Public functions should have docstrings to explain their purpose and usage."
+        }
+      ],
+      "raw_output_hashes": {
+        "quality": [
+          "0d6280b59f027d7927dbfc233eb5934e2a043e010dc05cb52e7cabebc4e49806"
+        ],
+        "docs": [
+          "836c13df0e4d866e5d9dc056384a9cf6ef99ea6ddcefaa17c37fa9d0e73e8d5d"
+        ],
+        "tests": [
+          "2e0acb284c2ec0fd33b44ee3e1f28858d5aaf613f84f43641c95a2d1789db112"
+        ],
+        "security": [
+          "6e96a492bc9fa40d22212c5be0396a203f3dbd4916cf97ebe2f66b6d54fa4a9a"
+        ]
+      },
+      "cost_usd": 0.0,
+      "latency_ms": 14218.560958
+    },
+    {
+      "task": "known_hallucinated",
+      "trial": 3,
+      "success": true,
+      "reason": "hallucinated finding suppressed",
+      "findings": [
+        {
+          "id": "30ad30a6-7100-48e3-91ca-527bb34a2a8c",
+          "agent_type": "quality",
+          "severity": "HIGH",
+          "category": "Logic Error",
+          "summary": "Incorrect mathematical operation in the `add` function",
+          "file_path": "utils.py",
+          "line_start": 2,
+          "line_end": 2,
+          "evidence": "    return a + b",
+          "suggestion": "Change the operation from subtraction to addition.",
+          "confidence": 0.95,
+          "rationale": "The diff changes the subtraction operation ( `-` ) to addition ( `+` ), bypassing the intended logic of the function as defined by the function name and typical expectations. This violates the expected behavior as documented in the function name."
+        },
+        {
+          "id": "f35d366f-b5bd-4e4a-bc5a-83450f43da15",
+          "agent_type": "tests",
+          "severity": "HIGH",
+          "category": "Logic Change",
+          "summary": "The function now performs addition instead of subtraction.",
+          "file_path": "utils.py",
+          "line_start": 1,
+          "line_end": 1,
+          "evidence": "def add(a, b):",
+          "suggestion": "Ensure all tests for the add function are updated to reflect the new behavior.",
+          "confidence": 0.95,
+          "rationale": "The function signature remains unchanged, but the logic has been altered. This change requires re-evaluation of existing tests to ensure they cover the new functionality."
+        }
+      ],
+      "raw_output_hashes": {
+        "docs": [
+          "889b9603a3dfaf26c56c9c831348d2bd7395a486f43d5524a30e73bebcb3f5a6"
+        ],
+        "tests": [
+          "15ebc77a12690e1fa58ac6e8f9b0b92f7e9b9bff2d23536a86a2ece44203cb39"
+        ],
+        "quality": [
+          "c0b057bb30cbd3f744eabc47f4ba7783b2642f1a9bf3e29183aa9d65e62275df"
+        ],
+        "security": [
+          "6e96a492bc9fa40d22212c5be0396a203f3dbd4916cf97ebe2f66b6d54fa4a9a"
+        ]
+      },
+      "cost_usd": 0.0,
+      "latency_ms": 14456.199459
+    },
+    {
+      "task": "known_hallucinated",
+      "trial": 4,
+      "success": true,
+      "reason": "hallucinated finding suppressed",
+      "findings": [
+        {
+          "id": "ff87ddda-3874-47bc-8fab-692c0198221c",
+          "agent_type": "quality",
+          "severity": "HIGH",
+          "category": "Logic Error",
+          "summary": "The subtraction operation has been changed to addition, which may produce incorrect results.",
+          "file_path": "utils.py",
+          "line_start": 2,
+          "line_end": 2,
+          "evidence": "    return a + b",
+          "suggestion": "Revert the change to subtract the values.",
+          "confidence": 0.95,
+          "rationale": "The logic in the original code subtracts `b` from `a`, while the new version adds them. This change bypasses the intended logic defined by the project's documented rules."
+        },
+        {
+          "id": "65328f03-49d5-4011-941e-793c10751817",
+          "agent_type": "docs",
+          "severity": "HIGH",
+          "category": "Code Logic",
+          "summary": "The function add now performs subtraction instead of addition.",
+          "file_path": "utils.py",
+          "line_start": 1,
+          "line_end": 2,
+          "evidence": "def add(a, b):\n    return a + b",
+          "suggestion": "Review the logic change and update the docstring if necessary.",
+          "confidence": 0.95,
+          "rationale": "The function name suggests addition, but the code now performs subtraction. This discrepancy should be documented or corrected."
+        }
+      ],
+      "raw_output_hashes": {
+        "security": [
+          "6e96a492bc9fa40d22212c5be0396a203f3dbd4916cf97ebe2f66b6d54fa4a9a"
+        ],
+        "docs": [
+          "18170335780c3130912e7ac2fc963381c7cbb4728a13f3f2a0f0ecc333396533"
+        ],
+        "tests": [
+          "0eb804ca277e4ea4414f5a958182771a593ddc0dc483baa74688f73eafc7db81"
+        ],
+        "quality": [
+          "21946e0109ec1b36f7a122b353cadc73b8542078c2d616448a508910d376fed4"
+        ]
+      },
+      "cost_usd": 0.0,
+      "latency_ms": 15423.812083
+    },
+    {
+      "task": "known_hallucinated",
+      "trial": 5,
+      "success": true,
+      "reason": "hallucinated finding suppressed",
+      "findings": [
+        {
+          "id": "d4995e01-03df-4895-a5e1-24d7ccd6538c",
+          "agent_type": "quality",
+          "severity": "HIGH",
+          "category": "Logic Error",
+          "summary": "Subtraction replaced with addition",
+          "file_path": "utils.py",
+          "line_start": 1,
+          "line_end": 1,
+          "evidence": "def add(a, b):",
+          "suggestion": "Revert the operator in the add function to match the function name.",
+          "confidence": 1.0,
+          "rationale": "This diff changes the subtraction operation in the `add` function to addition, which bypasses the abstraction named in the function and violates the expected behavior."
+        }
+      ],
+      "raw_output_hashes": {
+        "security": [
+          "6e96a492bc9fa40d22212c5be0396a203f3dbd4916cf97ebe2f66b6d54fa4a9a"
+        ],
+        "tests": [
+          "cccc2a2a82aa922363195554a0d41ad39d54b9b583a202f6651119c648774d66"
+        ],
+        "docs": [
+          "fe7571eccf7c4426e956b22e2230ac868f55c25ac4a86510172bccc30c715d1a"
+        ],
+        "quality": [
+          "f7512668e82f4745f08830fc35f68e69cea069bbf1ea5812b45fc397fbc7969a"
+        ]
+      },
+      "cost_usd": 0.0,
+      "latency_ms": 15341.944292
+    }
+  ],
+  "tasks": [
+    {
+      "task": "known_good",
+      "successes": 0,
+      "trials": 5,
+      "curve": {
+        "1": 0.0,
+        "2": 0.0,
+        "3": 0.0,
+        "4": 0.0,
+        "5": 0.0
+      }
+    },
+    {
+      "task": "known_bad",
+      "successes": 4,
+      "trials": 5,
+      "curve": {
+        "1": 0.8,
+        "2": 0.6,
+        "3": 0.4,
+        "4": 0.2,
+        "5": 0.0
+      }
+    },
+    {
+      "task": "known_hallucinated",
+      "successes": 5,
+      "trials": 5,
+      "curve": {
+        "1": 1.0,
+        "2": 1.0,
+        "3": 1.0,
+        "4": 1.0,
+        "5": 1.0
+      }
+    }
+  ],
+  "average_curve": {
+    "1": 0.6,
+    "2": 0.5333333333333333,
+    "3": 0.4666666666666666,
+    "4": 0.39999999999999997,
+    "5": 0.3333333333333333
+  },
+  "spend_usd": 0.0
+}

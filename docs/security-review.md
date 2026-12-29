@@ -18,14 +18,36 @@ malformed output produces failed-generation/review events, no GitHub call, and n
 completed review record; valid `{"findings":[]}` still produces a clean approval,
 record and post. Schema-edge tests also reject invalid envelopes/items and partial
 success. No retry is needed to make the failure explicit. Live-provider behavior remains
-unverified. **Finding 2 is still open and was not changed.**
+unverified. Finding 2 was left open at that point; see the next section.
+
+## Follow-up: finding 2 (2026-12-29)
+
+`backend/security/secret_redaction.py` now redacts credential-shaped literals at the
+hosted-provider boundary: inside the OpenAI, Groq and Anthropic clients in
+`backend/tools/llm_client.py`, and in the Gemini and OpenAI branches of
+`backend/memory/embedder.py`. Every hosted generation, judge and embedding request is
+therefore covered, whichever caller built the text. Each match becomes
+`[REDACTED_SECRET:<kind>]`. The security prompt says that this placeholder marks a real
+committed secret, so detection still works. A log line records only kinds and counts.
+Local Ollama requests are not redacted, because they do not leave the machine.
+
+Covered formats: private-key blocks, GitHub, Groq, OpenAI, Anthropic, Google and AWS key
+formats, Slack tokens, JWTs, bearer tokens, URL passwords, and quoted values of at least
+8 characters assigned to secret-named keys (`password`, `api_key`, `client_secret`, ...).
+`backend/tests/test_secret_redaction.py` intercepts each hosted SDK and asserts that no
+raw secret reaches the request payload, and that local Ollama is not redacted.
+
+Limits: this is pattern-based. A secret with no distinctive shape, such as an unquoted
+or short value or a password in a variable with an ordinary name, still leaves the
+process. Provider retention, consent, and the optional execution-trace path are unchanged.
 
 ## Known unmitigated risks at the original audit
 
 - **Original finding 1, subsequently fixed as above:** malformed JSON became an empty findings list.
   If the other specialists also return no findings, the gate can approve the review.
   Invalid output is not distinguished from a valid clean review.
-- **Outbound-content disclosure boundary:** diffs and retrieved context reach hosted
+- **Outbound-content disclosure boundary (pattern-based redaction added 2026-12-29, see
+  above):** diffs and retrieved context reach hosted
   generation/embedding providers without application-level secret redaction. Ordinary
   log redaction does not protect those requests or optional execution traces. Actual
   sensitive-data transmission, provider retention, and deployment consent are unverified.

@@ -264,3 +264,52 @@ def test_invalid_envelopes_and_findings_never_become_empty_or_partial_success() 
     for response in responses:
         with pytest.raises(ModelResponseParseError):
             agent._parse_findings(json.dumps(response), request)
+
+
+class _ScriptedClient(LLMClient):
+    """Returns the scripted responses in order, then repeats the last one."""
+
+    def __init__(self, texts: list[str]) -> None:
+        self.texts = texts
+        self.calls = 0
+
+    async def complete_json(self, **kwargs) -> LLMResponse:
+        text = self.texts[min(self.calls, len(self.texts) - 1)]
+        self.calls += 1
+        return LLMResponse(text=text, model="mock", tokens_in=None, tokens_out=None, cost_usd=None)
+
+
+async def test_one_invalid_response_is_regenerated_once_and_review_continues(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    events: list[tuple[str, dict | None]] = []
+
+    async def record_event(review_id, agent, event_type, **kwargs) -> None:
+        events.append((event_type, kwargs.get("payload")))
+
+    monkeypatch.setattr("backend.agents.base_agent.emit_agent_event", record_event)
+    client = _ScriptedClient(['{"findings": [{"severity": "HIGH"', '{"findings": []}'])
+    agent = SpecialistAgent(AgentType.SECURITY, client, model="mock")
+
+    findings = await agent.review(_request(85))
+
+    assert findings == []
+    assert client.calls == 2
+    retry = [payload for name, payload in events if name == "generation.parse_retry"]
+    assert retry == [{"cause_type": "JSONDecodeError", "max_parse_attempts": 2}]
+    assert not any(name == "generation.failed" for name, _ in events)
+
+
+async def test_second_invalid_response_fails_with_no_further_calls(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def no_event(*args, **kwargs) -> None:
+        return None
+
+    monkeypatch.setattr("backend.agents.base_agent.emit_agent_event", no_event)
+    client = _ScriptedClient(["not json"])
+    agent = SpecialistAgent(AgentType.SECURITY, client, model="mock")
+
+    with pytest.raises(ModelResponseParseError):
+        await agent.review(_request(86))
+    assert client.calls == 2

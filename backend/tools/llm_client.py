@@ -6,6 +6,7 @@ from uuid import UUID
 
 from backend.core.config import Settings, get_settings
 from backend.database.cost_ledger import CallPurpose, CostLedger
+from backend.security.secret_redaction import redact_for_hosted_request
 
 
 @dataclass
@@ -85,6 +86,7 @@ class OpenAILLMClient(LLMClient):
         review_id: UUID | None = None,
         agent: str | None = None,
     ) -> LLMResponse:
+        system, user = redact_for_hosted_request(system, user, destination="openai")
         resp = await self._client.chat.completions.create(
             model=model,
             messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
@@ -171,6 +173,7 @@ class GroqLLMClient(LLMClient):
         review_id: UUID | None = None,
         agent: str | None = None,
     ) -> LLMResponse:
+        system, user = redact_for_hosted_request(system, user, destination="groq")
         resp = await self._client.chat.completions.create(
             model=model,
             messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
@@ -208,6 +211,7 @@ class AnthropicLLMClient(LLMClient):
         review_id: UUID | None = None,
         agent: str | None = None,
     ) -> LLMResponse:
+        system, user = redact_for_hosted_request(system, user, destination="anthropic")
         resp = await self._client.messages.create(
             model=model,
             max_tokens=max_output_tokens,
@@ -385,9 +389,21 @@ class BudgetedLLMClient(LLMClient):
         return replace(response, cost_usd=float(cost) if cost is not None else None)
 
 
+def llm_provider_for_settings(settings: Settings) -> str:
+    if settings.llm_provider == "openai" and settings.openai_api_key:
+        return "openai"
+    if settings.llm_provider == "anthropic" and settings.anthropic_api_key:
+        return "anthropic"
+    if settings.llm_provider == "ollama":
+        return "ollama"
+    if settings.llm_provider == "groq" and settings.groq_api_key:
+        return "groq"
+    return "mock"
+
+
 def get_llm_client(settings: Settings | None = None) -> LLMClient:
     settings = settings or get_settings()
-    provider = settings.llm_provider
+    provider = llm_provider_for_settings(settings)
     client: LLMClient
     if settings.llm_provider == "openai" and settings.openai_api_key:
         client = OpenAILLMClient(settings.openai_api_key)
@@ -398,6 +414,5 @@ def get_llm_client(settings: Settings | None = None) -> LLMClient:
     elif settings.llm_provider == "groq" and settings.groq_api_key:
         client = GroqLLMClient(settings.groq_api_key)
     else:
-        provider = "mock"
         client = MockLLMClient()
     return BudgetedLLMClient(client, provider=provider, settings=settings)

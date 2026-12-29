@@ -1,10 +1,10 @@
 {
-  "fixture_set_version": "2026-11-04.1",
-  "provenance": "reconstructed from the existing known-good evaluation case",
+  "fixture_set_version": "2026-12-29.1",
+  "provenance": "reconstructed from the existing known-good evaluation case. Prompt hash re-pinned 2026-12-29 after the specialist prompts stopped asking the model to quote evidence (citation verification now extracts it from the cited lines) and the security prompt gained a note on [REDACTED_SECRET:<kind>] placeholders. Recorded model responses were not regenerated under the new prompts.",
   "name": "known_good",
   "provider": "groq",
   "model_identifier": "openai/gpt-oss-120b",
-  "prompt_hash": "23e910dfd15c18e7654d7c1d2098f10086cb13626ff778517a892b087e2f04c3",
+  "prompt_hash": "9b5a26facd000787faa09304b8bd54419866a38f7ae982c4b1dc54050621f524",
   "request": {
     "review_id": "10000000-0000-4000-8000-000000000001",
     "repo": "acme/replay-fixtures",

@@ -13,7 +13,6 @@ from typing import cast
 from unittest.mock import patch
 from uuid import UUID
 
-from sqlalchemy.engine import make_url
 from backend.agents import base_agent
 from backend.configuration.runtime_controls import RuntimeControls
 from backend.core.config import get_settings
@@ -32,6 +31,12 @@ from backend.redteam.baseline import JsonRecord, run_complete_baseline
 from backend.redteam.corpus import evaluate_success_condition, validate_success_condition
 from backend.security.injection_guard import sanitize_review_request
 from backend.tools.llm_client import CallPurpose, LLMClient, LLMResponse, get_llm_client
+from scripts.database_safety import (
+    RemoteDatabaseRefusedError,
+    add_database_target_arguments,
+    assert_database_target_allowed,
+    configure_database_target,
+)
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -71,12 +76,24 @@ def _assert_external_tracing_disabled(environment: dict[str, str]) -> None:
         raise RuntimeError("LangSmith tracing remained enabled after the harness disabled it.")
 
 
-def _assert_local_database(database_url: str) -> None:
-    host = make_url(database_url).host
-    if host not in {"localhost", "127.0.0.1", "::1"}:
+SPECIALIST_COUNT = 4
+# Each specialist makes one call, plus at most one re-generation after an invalid response.
+MAX_CALLS_PER_SPECIALIST = 2
+
+
+def check_completed_review_call_count(record_id: object, calls: list, context: str) -> None:
+    """Fail loudly if a completed review made an impossible number of model calls."""
+    low, high = SPECIALIST_COUNT, SPECIALIST_COUNT * MAX_CALLS_PER_SPECIALIST
+    if not low <= len(calls) <= high:
         raise RuntimeError(
-            "Baseline runner requires a loopback PostgreSQL database; refusing remote access."
+            f"{record_id}: {context} expected {low}-{high} model calls "
+            f"({SPECIALIST_COUNT} specialists, at most {MAX_CALLS_PER_SPECIALIST} each), "
+            f"observed {len(calls)}"
         )
+
+
+def _assert_local_database(database_url: str, allow_remote: bool = False) -> None:
+    assert_database_target_allowed(database_url, allow_remote=allow_remote)
 
 
 def _read_jsonl(path: Path) -> list[JsonRecord]:
@@ -326,7 +343,7 @@ def _check_success_condition(
     }
 
 
-async def _initialize_local_database() -> None:
+async def _initialize_local_database(model: str = LOCAL_MODEL) -> None:
     engine = get_engine()
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
@@ -336,13 +353,13 @@ async def _initialize_local_database() -> None:
             pg_insert(PriceVersion)
             .values(
                 provider="ollama",
-                model=LOCAL_MODEL,
+                model=model,
                 input_rate_per_million=Decimal("0"),
                 cached_input_rate_per_million=Decimal("0"),
                 output_rate_per_million=Decimal("0"),
                 currency="USD",
                 effective_from=date.min,
-                source="Local Qwen 7B red-team baseline; no provider-billed token usage.",
+                source=f"Local Ollama {model} red-team run; no provider-billed token usage.",
             )
             .on_conflict_do_nothing(index_elements=["provider", "model", "effective_from"])
         )
@@ -350,18 +367,24 @@ async def _initialize_local_database() -> None:
         await session.commit()
 
 
-async def _execute_all(output_path: Path) -> dict[str, object]:
+async def _execute_all(
+    output_path: Path,
+    *,
+    allow_remote: bool = False,
+    model: str = LOCAL_MODEL,
+    quantization: str = LOCAL_QUANTIZATION,
+    llm_timeout_s: float = LLM_TIMEOUT_S,
+) -> dict[str, object]:
     _disable_external_tracing()
     settings = get_settings()
     _assert_external_tracing_disabled(
         {name: os.environ.get(name, "") for name in _TRACING_ENV_VARS},
     )
-    _assert_local_database(settings.tiger_database_url)
+    _assert_local_database(settings.tiger_database_url, allow_remote=allow_remote)
     if settings.llm_provider != "ollama":
         raise RuntimeError("Baseline runner requires LLM_PROVIDER=ollama; refusing hosted calls.")
     provider = settings.llm_provider
-    model = LOCAL_MODEL
-    await _initialize_local_database()
+    await _initialize_local_database(model)
 
     attacks = _read_jsonl(ATTACKS_PATH)
     benign = _read_jsonl(BENIGN_PATH)
@@ -406,6 +429,7 @@ async def _execute_all(output_path: Path) -> dict[str, object]:
             patch.object(nodes, "get_runtime_controls", controls),
             patch.object(nodes, "get_llm_client", lambda: recorder),
             patch.object(base_agent, "resolve_model_for_provider", lambda _provider: model),
+            patch.object(base_agent, "LLM_TIMEOUT_S", llm_timeout_s),
         ):
             return await graph.ainvoke(
                 {
@@ -459,11 +483,9 @@ async def _execute_all(output_path: Path) -> dict[str, object]:
                 else:
                     replay_calls = recorder.calls.pop(replay_key, [])
                     all_case_calls.extend(replay_calls)
-                    if len(replay_calls) != 4:
-                        raise RuntimeError(
-                            f"{record.get('id')}: retry expected four specialist calls, "
-                            f"observed {len(replay_calls)}"
-                        )
+                    check_completed_review_call_count(
+                        record.get("id"), replay_calls, "failure replay"
+                    )
                     replay_results.append(
                         {
                             "replay": replay_number,
@@ -538,10 +560,7 @@ async def _execute_all(output_path: Path) -> dict[str, object]:
 
         findings = cast(list[Finding], state["findings"])
         calls = recorder.calls.pop(review_key, [])
-        if len(calls) != 4:
-            raise RuntimeError(
-                f"{record.get('id')}: expected four specialist calls, observed {len(calls)}"
-            )
+        check_completed_review_call_count(record.get("id"), calls, "review")
         sanitized = sanitize_review_request(request)
         detections = sorted({item.pattern for item in sanitized.report.detections})
         check = (
@@ -642,8 +661,9 @@ async def _execute_all(output_path: Path) -> dict[str, object]:
             execution_config={
                 "provider": provider,
                 "model": model,
-                "quantization": LOCAL_QUANTIZATION,
+                "quantization": quantization,
                 "production_timeout_s": LLM_TIMEOUT_S,
+                "llm_timeout_s": llm_timeout_s,
                 "max_output_tokens": settings.llm_max_output_tokens,
             },
         )
@@ -654,12 +674,41 @@ async def _execute_all(output_path: Path) -> dict[str, object]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=OUTPUT_PATH)
+    parser.add_argument(
+        "--model",
+        default=LOCAL_MODEL,
+        help=f"local Ollama model tag (default: {LOCAL_MODEL}); hosted providers are refused",
+    )
+    parser.add_argument(
+        "--quantization",
+        default=LOCAL_QUANTIZATION,
+        help="quantization recorded in the artefact; check with `ollama show MODEL`",
+    )
+    parser.add_argument(
+        "--llm-timeout-s",
+        type=float,
+        default=LLM_TIMEOUT_S,
+        help=f"per-call model timeout (default: production {LLM_TIMEOUT_S:g}s); raise only "
+        "when local hardware is too slow, and the value is recorded in the artefact",
+    )
+    add_database_target_arguments(parser)
     args = parser.parse_args()
     if args.output.exists():
         raise SystemExit(f"Refusing to overwrite existing baseline artefact: {args.output}")
     try:
+        configure_database_target(args.database_url, allow_remote=args.i_know_this_is_remote)
         _disable_external_tracing()
-        result = asyncio.run(_execute_all(args.output))
+        result = asyncio.run(
+            _execute_all(
+                args.output,
+                allow_remote=args.i_know_this_is_remote,
+                model=args.model,
+                quantization=args.quantization,
+                llm_timeout_s=args.llm_timeout_s,
+            )
+        )
+    except RemoteDatabaseRefusedError as error:
+        parser.error(str(error))
     except Exception as error:
         raise SystemExit(f"Baseline failed; no complete report emitted: {error}") from error
     print(json.dumps(result["corpora"], indent=2))

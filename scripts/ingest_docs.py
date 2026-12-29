@@ -9,6 +9,7 @@ placeholder text. Re-running is safe; it clears and reloads this repo's rows.
 Run with: PYTHONPATH=. python -m scripts.ingest_docs
 """
 
+import argparse
 import asyncio
 
 from backend.core.config import get_settings
@@ -16,6 +17,11 @@ from backend.database.session import get_sessionmaker
 from backend.memory.embedder import embed_text
 from backend.memory.tiger_client import to_vector_literal
 from sqlalchemy import text
+from scripts.database_safety import (
+    RemoteDatabaseRefusedError,
+    add_database_target_arguments,
+    configure_database_target,
+)
 
 REPO = "Atulaya123/ai-pr-review-agent"
 
@@ -81,7 +87,7 @@ CHUNKS = [
 ]
 
 
-async def main() -> None:
+async def ingest() -> None:
     settings = get_settings()
     async with get_sessionmaker()() as session:
         await session.execute(text("DELETE FROM code_chunks WHERE repo = :repo"), {"repo": REPO})
@@ -106,5 +112,16 @@ async def main() -> None:
     print(f"done — {len(CHUNKS)} chunks ingested for {REPO}")
 
 
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    add_database_target_arguments(parser)
+    args = parser.parse_args()
+    try:
+        configure_database_target(args.database_url, allow_remote=args.i_know_this_is_remote)
+    except RemoteDatabaseRefusedError as exc:
+        parser.error(str(exc))
+    asyncio.run(ingest())
+
+
 if __name__ == "__main__":
-    asyncio.run(main())
+    main()

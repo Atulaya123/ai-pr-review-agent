@@ -2,7 +2,7 @@
     "provenance": "Original GitHub PR #14 file patches; test model responses are synthetic, not captured provider responses.",
     "source_commit": "0a660e40b2f6afbdf3e85a72afbb6f819d7bbba6",
     "model_identifier": "openai/gpt-oss-120b",
-    "prompt_library_hash": "2f704891cda4891393493c42166b747284223aeaaafc14890b9ffd0c4055782e",
+    "prompt_library_hash": "9f90a93f00946841bf72dcaa6d756d06e27bc2882a8f0ae42c8cacd4c9688f72",
     "files": [
         {
             "patch": "@@ -36,6 +36,21 @@ GITHUB_PRIVATE_KEY=\n HITL_CONFIDENCE_THRESHOLD=0.93\n DAILY_BUDGET_USD=5.0\n \n+# --- MCP (optional) ---\n+# Unset means /mcp is not mounted at all (backend/mcp_server/server.py fails\n+# closed rather than expose the two read-only tools with no auth). Set a\n+# real random value to enable it \u2014 required as a Bearer token on every\n+# request to /mcp. Generate one with: python -c \"import secrets; print(secrets.token_urlsafe(32))\"\n+MCP_SHARED_SECRET=\n+# Comma-separated Host-header allowlist for the mcp SDK's DNS-rebinding\n+# protection, which is enabled by default with an EMPTY list \u2014 meaning\n+# every request 421s, including from the real deployed hostname, unless\n+# this is set explicitly. Defaults to localhost:8000,127.0.0.1:8000 if\n+# unset; a deployed instance must set this to its real hostname (no\n+# scheme, no path \u2014 e.g. aipr-review-agent.onrender.com, no port since\n+# Render terminates TLS in front of the app).\n+MCP_ALLOWED_HOSTS=localhost:8000,127.0.0.1:8000\n+\n # --- Observability (optional) ---\n # LangSmith traces the LangGraph run itself (per-node latency, tokens, errors) \u2014\n # complements agent_events, which is the business-level audit/cost ledger, not a",

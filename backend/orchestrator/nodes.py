@@ -167,6 +167,8 @@ async def aggregate_node(state: ReviewState) -> dict:
             finding_id=str(finding.id),
             outcome="verified" if verification.verified else "failed",
         )
+        # Evidence is always the cited source text, never a model-written quote.
+        finding = finding.model_copy(update={"evidence": verification.evidence})
         if verification.verified:
             verified_findings.append(finding)
             continue
