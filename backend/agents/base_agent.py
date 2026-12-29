@@ -209,29 +209,35 @@ class SpecialistAgent:
             )
             return response
 
-        response = await _breaker.call(lambda: retry_with_backoff(_call, max_attempts=3))
+        async def _resilient_call() -> LLMResponse:
+            return await _breaker.call(lambda: retry_with_backoff(_call, max_attempts=3))
 
+        response = await _resilient_call()
         try:
             findings = self._parse_findings(response.text, request)
-        except ModelResponseParseError as exc:
-            failure = ReviewFailure(
-                review_id=request.review_id,
-                attempt_id=request.attempt_id,
-                trace_id=request.trace_id,
-                cause_type=exc.cause_type,
-            )
+        except ModelResponseParseError as first_error:
+            # One bounded re-generation for an invalid response (malformed, truncated or
+            # wrong-shape JSON). A second invalid response fails the review explicitly.
             await emit_agent_event(
                 request.review_id,
                 self.agent_type,
-                "generation.failed",
+                "generation.parse_retry",
                 model=response.model,
-                outcome=failure.outcome.value,
-                payload=failure.model_dump(mode="json"),
+                outcome="retrying",
+                payload={"cause_type": first_error.cause_type, "max_parse_attempts": 2},
             )
             log_stage(
-                "model.parse_failed", request=request, stage=exc.stage, agent=self.agent_type.value
+                "model.parse_retry",
+                request=request,
+                stage=first_error.stage,
+                agent=self.agent_type.value,
             )
-            raise
+            response = await _resilient_call()
+            try:
+                findings = self._parse_findings(response.text, request)
+            except ModelResponseParseError as exc:
+                await self._record_parse_failure(request, response, exc)
+                raise
         await emit_agent_event(
             request.review_id,
             self.agent_type,
@@ -249,6 +255,27 @@ class SpecialistAgent:
                 finding_id=str(finding.id),
             )
         return findings
+
+    async def _record_parse_failure(
+        self, request: ReviewRequest, response: LLMResponse, exc: ModelResponseParseError
+    ) -> None:
+        failure = ReviewFailure(
+            review_id=request.review_id,
+            attempt_id=request.attempt_id,
+            trace_id=request.trace_id,
+            cause_type=exc.cause_type,
+        )
+        await emit_agent_event(
+            request.review_id,
+            self.agent_type,
+            "generation.failed",
+            model=response.model,
+            outcome=failure.outcome.value,
+            payload=failure.model_dump(mode="json"),
+        )
+        log_stage(
+            "model.parse_failed", request=request, stage=exc.stage, agent=self.agent_type.value
+        )
 
     def _parse_findings(self, raw_text: str, request: ReviewRequest) -> list[Finding]:
         try:
@@ -275,7 +302,8 @@ class SpecialistAgent:
                         file_path=path_map.get(file_path, file_path),
                         line_start=item["line_start"],
                         line_end=item["line_end"],
-                        evidence=item.get("evidence"),
+                        # The model never quotes; citation verification extracts evidence.
+                        evidence=None,
                         suggestion=item.get("suggestion"),
                         confidence=item["confidence"],
                         rationale=item["rationale"],

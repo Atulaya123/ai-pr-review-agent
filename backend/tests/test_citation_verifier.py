@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from backend.hitl.gate import apply_hitl_gate
@@ -37,13 +39,12 @@ def _finding(
     )
 
 
-def test_verifies_path_range_and_exact_evidence_in_diff():
-    result = verify_finding_citation(
-        _finding(evidence="db.execute(query)"), [DiffFile(path="app.py", patch=PATCH)]
-    )
+def test_verifies_path_and_range_and_extracts_evidence_from_diff():
+    result = verify_finding_citation(_finding(), [DiffFile(path="app.py", patch=PATCH)])
 
     assert result.verified is True
     assert result.failures == ()
+    assert result.evidence == "db.execute(query)"
 
 
 @pytest.mark.parametrize(
@@ -51,7 +52,8 @@ def test_verifies_path_range_and_exact_evidence_in_diff():
     [
         (_finding(file_path="missing.py"), None, "could not be verified"),
         (_finding(line_start=20, line_end=20), None, "outside"),
-        (_finding(evidence="db.execute(secret)"), None, "verbatim"),
+        (_finding(line_start=8, line_end=40), None, "spans 33 lines"),
+        (_finding(line_start=9, line_end=8), None, "invalid"),
         (
             _finding(file_path="src/helper.py", line_start=2, line_end=2, evidence="return None"),
             {"src/helper.py": "def helper():\n    return None"},
@@ -148,3 +150,120 @@ async def test_verification_failure_lowers_confidence_before_existing_hitl_gate(
     assert result["outcome"] == ReviewOutcome.ESCALATED
     assert result["outcome"] == apply_hitl_gate([finding.model_copy(update={"confidence": 0.0})])[1]
     assert emitted_events[0] == "finding.verification_failed"
+
+
+SQLI_PATCH = """diff --git a/app.py b/app.py
+@@ -1,1 +1,4 @@
+ def get_user(user_id):
++    query = f"SELECT * FROM users WHERE id = {user_id}"
++
++    return db.execute(query)
+"""
+
+
+@pytest.mark.parametrize(
+    "model_evidence",
+    [
+        "query = f'SELECT * FROM users WHERE id = {user_id}'",
+        "query = f'SELECT * FROM accounts WHERE id = {user_id}'",
+        None,
+    ],
+)
+def test_original_sql_injection_case_verifies_and_model_quote_is_never_used(model_evidence):
+    result = verify_finding_citation(
+        _finding(line_start=2, line_end=2, evidence=model_evidence),
+        [DiffFile(path="app.py", patch=SQLI_PATCH)],
+    )
+
+    assert result.verified is True
+    assert result.evidence == '    query = f"SELECT * FROM users WHERE id = {user_id}"'
+
+
+def test_citation_of_only_blank_lines_fails():
+    result = verify_finding_citation(
+        _finding(line_start=3, line_end=3), [DiffFile(path="app.py", patch=SQLI_PATCH)]
+    )
+
+    assert result.verified is False
+    assert result.evidence is None
+    assert any("whitespace" in failure for failure in result.failures)
+
+
+async def test_aggregator_replaces_model_quote_with_cited_source_text(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    request = ReviewRequest(
+        repo="acme/demo",
+        pr_number=1,
+        head_sha="abc123",
+        files=[DiffFile(path="app.py", patch=SQLI_PATCH)],
+    )
+    fabricated = "query = f'SELECT * FROM users WHERE uid = {user_id}'"
+    verified = _finding(line_start=2, line_end=2, evidence=fabricated)
+    unverifiable = _finding(line_start=9, line_end=9, evidence=fabricated)
+
+    async def record_event(*args, **kwargs) -> None:
+        return None
+
+    monkeypatch.setattr(nodes, "emit_agent_event", record_event)
+    state: ReviewState = {
+        "request": request,
+        "retrieved_context": "",
+        "security_findings": [verified, unverifiable],
+        "quality_findings": [],
+        "tests_findings": [],
+        "docs_findings": [],
+        "findings": [],
+        "overall_confidence": 1.0,
+        "outcome": ReviewOutcome.APPROVED,
+    }
+
+    result = await nodes.aggregate_node(state)
+    by_line = {finding.line_start: finding for finding in result["findings"]}
+
+    assert by_line[2].confidence == verified.confidence
+    assert by_line[2].evidence == '    query = f"SELECT * FROM users WHERE id = {user_id}"'
+    assert by_line[9].confidence == 0.0
+    assert by_line[9].evidence is None
+
+
+def test_parser_drops_model_quoted_evidence():
+    from backend.agents.base_agent import SpecialistAgent
+    from backend.models.enums import AgentType as Agent
+    from backend.tools.llm_client import MockLLMClient
+
+    agent = SpecialistAgent(Agent.SECURITY, MockLLMClient(), model="mock")
+    request = ReviewRequest(
+        repo="acme/demo", pr_number=1, head_sha="abc", files=[DiffFile(path="app.py", patch=PATCH)]
+    )
+    raw = json.dumps(
+        {
+            "findings": [
+                {
+                    "severity": "HIGH",
+                    "category": "injection",
+                    "summary": "s",
+                    "file_path": "app.py",
+                    "line_start": 9,
+                    "line_end": 9,
+                    "evidence": "fabricated quote",
+                    "confidence": 0.9,
+                    "rationale": "r",
+                }
+            ]
+        }
+    )
+
+    assert agent._parse_findings(raw, request)[0].evidence is None
+
+
+def test_citation_eval_set_accepts_all_genuine_and_never_displays_fabricated_text():
+    from backend.evaluation.citation_eval import (
+        displayed_evidence_current,
+        fabricated_text_displayed,
+        score,
+        verify_current,
+    )
+
+    assert score(verify_current).fn == 0
+    assert fabricated_text_displayed(displayed_evidence_current) == ()

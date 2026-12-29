@@ -1,0 +1,8 @@
+task                successes  pass^1  pass^2  pass^3  pass^4  pass^5
+known_good          0/5        0.000   0.000   0.000   0.000   0.000 
+known_bad           4/5        0.800   0.600   0.400   0.200   0.000 
+known_hallucinated  5/5        1.000   1.000   1.000   1.000   1.000 
+mean                —          0.600   0.533   0.467   0.400   0.333 
+
+Recorded spend: $0.0000
+MLflow tracking URI: sqlite:///.mlflow/passk.db

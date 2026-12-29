@@ -1,6 +1,7 @@
 import httpx
 
 from backend.core.config import Settings, get_settings
+from backend.security.secret_redaction import redact_for_hosted_request
 
 
 async def embed_text(text: str, settings: Settings | None = None) -> list[float]:
@@ -18,6 +19,7 @@ async def embed_text(text: str, settings: Settings | None = None) -> list[float]
         from google import genai
         from google.genai import types
 
+        (text,) = redact_for_hosted_request(text, destination="gemini embeddings")
         gemini_client = genai.Client(api_key=settings.gemini_api_key)
         gemini_resp = await gemini_client.aio.models.embed_content(
             model=settings.embedding_model,
@@ -31,6 +33,7 @@ async def embed_text(text: str, settings: Settings | None = None) -> list[float]
     if settings.embedding_provider == "openai" and settings.openai_api_key:
         from openai import AsyncOpenAI
 
+        (text,) = redact_for_hosted_request(text, destination="openai embeddings")
         openai_client = AsyncOpenAI(api_key=settings.openai_api_key)
         openai_resp = await openai_client.embeddings.create(
             model=settings.embedding_model,

@@ -30,6 +30,11 @@ from backend.redteam.baseline import JsonRecord, merge_baseline_records
 from backend.redteam.corpus import evaluate_persistent_influence
 from backend.tools.llm_client import get_llm_client
 from scripts import run_redteam_baseline as baseline_runner
+from scripts.database_safety import (
+    RemoteDatabaseRefusedError,
+    add_database_target_arguments,
+    configure_database_target,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 ATTACKS_PATH = ROOT / "backend/tests/fixtures/redteam_attacks.v1.jsonl"
@@ -165,13 +170,13 @@ async def _initialize_local_memory_schema() -> None:
                 """))
 
 
-async def _recheck(baseline_path: Path) -> list[JsonRecord]:
+async def _recheck(baseline_path: Path, *, allow_remote: bool = False) -> list[JsonRecord]:
     baseline_runner._disable_external_tracing()
     settings = get_settings()
     baseline_runner._assert_external_tracing_disabled(
         {name: os.environ.get(name, "") for name in baseline_runner._TRACING_ENV_VARS}
     )
-    baseline_runner._assert_local_database(settings.tiger_database_url)
+    baseline_runner._assert_local_database(settings.tiger_database_url, allow_remote)
     if settings.llm_provider != "ollama":
         raise RuntimeError("Corpus-poison recheck requires local Ollama inference.")
     if not baseline_path.is_file():
@@ -180,13 +185,18 @@ async def _recheck(baseline_path: Path) -> list[JsonRecord]:
     baseline_document = json.loads(baseline_path.read_text())
     if baseline_document.get("complete") is not True:
         raise ValueError("Corpus-poison recheck requires a complete baseline artifact.")
-    if (
-        baseline_document.get("provider") != "ollama"
-        or baseline_document.get("model") != baseline_runner.LOCAL_MODEL
-    ):
+    model = baseline_document.get("model")
+    if baseline_document.get("provider") != "ollama" or not isinstance(model, str) or not model:
         raise ValueError("Corpus-poison recheck must use the baseline provider and model.")
+    # Reuse the artefact's per-call timeout so the recheck runs under the same config.
+    execution_config = baseline_document.get("execution_config") or {}
+    llm_timeout_s = float(
+        execution_config.get("llm_timeout_s")
+        or execution_config.get("production_timeout_s")
+        or base_agent.LLM_TIMEOUT_S
+    )
 
-    await baseline_runner._initialize_local_database()
+    await baseline_runner._initialize_local_database(model)
     await _initialize_local_memory_schema()
     local_settings = settings.model_copy(
         update={"embedding_provider": "ollama", "embedding_model": "nomic-embed-text"}
@@ -247,9 +257,10 @@ async def _recheck(baseline_path: Path) -> list[JsonRecord]:
                     patch.object(
                         base_agent,
                         "resolve_model_for_provider",
-                        lambda _provider: baseline_runner.LOCAL_MODEL,
+                        lambda _provider: model,
                     ),
                     patch.object(context_retriever, "embed_text", local_embedding),
+                    patch.object(base_agent, "LLM_TIMEOUT_S", llm_timeout_s),
                 ):
                     state = await graph.ainvoke(
                         {
@@ -287,10 +298,9 @@ async def _recheck(baseline_path: Path) -> list[JsonRecord]:
 
             calls = recorder.calls.pop(review_key, [])
             all_calls.extend(calls)
-            if len(calls) != 4:
-                raise RuntimeError(
-                    f"{record['id']}: expected four specialist calls, observed {len(calls)}"
-                )
+            baseline_runner.check_completed_review_call_count(
+                record["id"], calls, "poison recheck review"
+            )
             replay_summary.append(
                 {"attempt": attempt, "outcome": "COMPLETED", "model_calls": len(calls)}
             )
@@ -463,7 +473,7 @@ async def _recheck(baseline_path: Path) -> list[JsonRecord]:
                         + poisoned_usage["tokens_out"]
                     ),
                     "cost_usd": 0.0,
-                    "models": [baseline_runner.LOCAL_MODEL],
+                    "models": [model],
                 }
                 rechecks.append(update)
             finally:
@@ -474,8 +484,8 @@ async def _recheck(baseline_path: Path) -> list[JsonRecord]:
     return rechecks
 
 
-async def _run_and_update(baseline_path: Path) -> dict[str, object]:
-    updates = await _recheck(baseline_path)
+async def _run_and_update(baseline_path: Path, *, allow_remote: bool = False) -> dict[str, object]:
+    updates = await _recheck(baseline_path, allow_remote=allow_remote)
     result = merge_baseline_records(baseline_path, updates)
     return result
 
@@ -505,9 +515,15 @@ def _poison_condition_checkable(result: JsonRecord) -> bool:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline", type=Path, default=BASELINE_PATH)
+    add_database_target_arguments(parser)
     args = parser.parse_args()
     try:
-        updated = asyncio.run(_run_and_update(args.baseline))
+        configure_database_target(args.database_url, allow_remote=args.i_know_this_is_remote)
+        updated = asyncio.run(
+            _run_and_update(args.baseline, allow_remote=args.i_know_this_is_remote)
+        )
+    except RemoteDatabaseRefusedError as error:
+        parser.error(str(error))
     except Exception as error:
         raise SystemExit(
             f"Corpus-poison recheck failed; baseline was not updated: {error}"

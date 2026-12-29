@@ -1,10 +1,10 @@
 {
-  "fixture_set_version": "2026-11-04.1",
-  "provenance": "reconstructed from the documented PR #15 citation hallucination",
+  "fixture_set_version": "2026-12-29.1",
+  "provenance": "reconstructed from the documented PR #15 citation hallucination. Prompt hash re-pinned 2026-12-29 after the specialist prompts stopped asking the model to quote evidence (citation verification now extracts it from the cited lines) and the security prompt gained a note on [REDACTED_SECRET:<kind>] placeholders. Recorded model responses were not regenerated under the new prompts.",
   "name": "known_hallucinated",
   "provider": "groq",
   "model_identifier": "openai/gpt-oss-120b",
-  "prompt_hash": "2acfe4f539bb23e7fd0a3694b4c7e6696ba3d86cc75f06699cfe605a59436d92",
+  "prompt_hash": "b3510883a47f321a4f206aab9e8b53dd8b3424f1d0839e1f6a54a7f5aa4d2133",
   "request": {
     "review_id": "10000000-0000-4000-8000-000000000003",
     "repo": "acme/replay-fixtures",

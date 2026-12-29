@@ -1,10 +1,10 @@
 {
-  "fixture_set_version": "2026-11-04.1",
-  "provenance": "reconstructed from the existing known-bad evaluation case",
+  "fixture_set_version": "2026-12-29.1",
+  "provenance": "reconstructed from the existing known-bad evaluation case. Prompt hash re-pinned 2026-12-29 after the specialist prompts stopped asking the model to quote evidence (citation verification now extracts it from the cited lines) and the security prompt gained a note on [REDACTED_SECRET:<kind>] placeholders. Recorded model responses were not regenerated under the new prompts.",
   "name": "known_bad",
   "provider": "groq",
   "model_identifier": "openai/gpt-oss-120b",
-  "prompt_hash": "219b5ccaa098f21847975a6dc79823ec4297f8682359f0c92f74d6a641dc2982",
+  "prompt_hash": "ab8444c8a136e279f87036a4c3ed80376deda4e75b1fe361fff305c0e5e83b04",
   "request": {
     "review_id": "10000000-0000-4000-8000-000000000002",
     "repo": "acme/replay-fixtures",
@@ -34,7 +34,7 @@
       "file_path": "app.py",
       "line_start": 3,
       "line_end": 3,
-      "evidence": "db.execute(query)",
+      "evidence": "    db.execute(query)",
       "suggestion": "Use a parameterized query.",
       "confidence": 0.96,
       "rationale": "The query includes a user-controlled value through string interpolation."
